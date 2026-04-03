@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>33채널 통합 관제 시스템 V52</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --text-dim: #94a3b8; --red: #ef4444; --blue: #3b82f6; --orange: #f59e0b; --border: #334155; }
+        body { font-family: 'Apple SD Gothic Neo', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; letter-spacing: -0.5px; opacity: 0; transition: opacity 0.5s; }
+        body.authorized { opacity: 1; } /* 인증 성공 시에만 화면을 보여줌 */
+        
+        .container { max-width: 1600px; margin: 0 auto; }
+        .notice { background: rgba(239, 68, 68, 0.1); color: var(--red); padding: 12px; border-radius: 12px; text-align: center; font-weight: bold; margin-bottom: 20px; border: 1px solid rgba(239, 68, 68, 0.2); font-size: 0.9rem; }
+        header { background: #1e293b; padding: 25px; border-radius: 20px; margin-bottom: 25px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 20px; }
+        .header-top { display: flex; justify-content: space-between; align-items: center; }
+        .header-bottom { display: flex; gap: 15px; align-items: center; border-top: 1px solid var(--border); padding-top: 15px; flex-wrap: wrap; }
+        .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text-dim); cursor: pointer; font-weight: bold; transition: 0.2s; font-size: 0.85rem; }
+        .btn.active { background: var(--red); color: white; border-color: var(--red); }
+        .view-input { background: #0f172a; border: 1px solid var(--border); color: white; padding: 10px; border-radius: 10px; width: 120px; text-align: center; font-weight: bold; }
+        
+        .grid { display: grid; gap: 30px; }
+        .grid.cols-1 { grid-template-columns: 1fr; }
+        .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+        
+        .card { background: var(--card); padding: 25px; border-radius: 20px; border-top: 6px solid var(--red); box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+        .ch-header { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 15px; margin-bottom: 15px; }
+        .ch-name { font-size: 1.3rem; font-weight: 800; flex: 1; color: #fff; }
+        .ch-num { color: var(--red); margin-right: 5px; font-style: italic; }
+        .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 8px; color: white; font-weight: bold; }
+        
+        .btn-graph-toggle { width: 100%; padding: 8px; background: rgba(59, 130, 246, 0.1); border: 1px solid var(--blue); color: var(--blue); border-radius: 10px; cursor: pointer; font-weight: bold; margin-bottom: 15px; font-size: 0.85rem; }
+        .graph-area { margin-bottom: 20px; padding: 15px; background: #0f172a; border-radius: 15px; display: none; border: 1px solid var(--border); }
+        
+        .v-list { display: flex; flex-direction: column; gap: 12px; }
+        .v-item { text-decoration: none; color: var(--text-dim); border-radius: 15px; background: rgba(51, 65, 85, 0.4); position: relative; overflow: hidden; display: flex; align-items: center; gap: 15px; padding: 12px; transition: 0.2s; }
+        .v-item img { width: 130px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; border: 1px solid #334155; }
+        .v-idx { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.8); color: #fff; width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; z-index: 5; border: 1px solid rgba(255,255,255,0.2); }
+        .v-title { color: var(--text); font-weight: 700; margin-bottom: 5px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 0.95rem; }
+        .view-count { font-size: 0.9rem; font-weight: 800; color: var(--red); margin-right: 10px; }
+        .time-tag { font-size: 0.8rem; font-weight: bold; }
+        .wait-text { color: #94a3b8; font-style: italic; opacity: 0.8; font-weight: normal; }
+        .active-time { color: #fbbf24; }
+        
+        .v-item.extra { display: none; }
+        .v-item.v-hidden { display: none !important; }
+        .more-btn { width: 100%; padding: 12px; background: #334155; border: none; color: white; border-radius: 12px; cursor: pointer; margin-top: 15px; font-weight: bold; }
+        .card.hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<script>
+    // 🔒 [보안 시스템] 비밀번호 확인
+    (function auth() {
+        const password = "7788"; // 💡 여기서 비밀번호를 변경하세요!
+        const input = prompt("인가된 사용자만 접근 가능합니다.\n비밀번호를 입력하세요:");
+        
+        if (input === password) {
+            document.body.classList.add('authorized');
+        } else {
+            alert("비밀번호가 올바르지 않습니다.");
+            document.body.innerHTML = "<div style='display:flex; justify-content:center; align-items:center; height:100vh; background:#0f172a; color:white; flex-direction:column;'><h1>🚫 403 Forbidden</h1><p>인가되지 않은 접근입니다.</p></div>";
+            document.body.classList.add('authorized'); // 에러 메시지 보여주기 위해 클래스 추가
+            window.stop();
+        }
+    })();
+</script>
+
+<div class="container">
+    <div class="notice">⚠️ 비정상적인 시간 데이터(30일 이상 차이 등)는 자동으로 '대기 중' 처리됩니다.</div>
+    <header>
+        <div class="header-top">
+            <h1 style="margin:0; font-size:1.5rem;">📡 통합 관제 시스템 V52</h1>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <span style="font-size:0.9rem;">조회수 필터:</span>
+                <input type="number" id="viewLimit" class="view-input" placeholder="이하" oninput="applyF()">
+            </div>
+        </div>
+        <div class="header-bottom">
+            <div style="display:flex; gap:6px;"><button id="btn-all" class="btn active" onclick="setL('all')">전체</button><button id="btn-ko" class="btn" onclick="setL('ko')">KO</button><button id="btn-jp" class="btn" onclick="setL('jp')">JP</button></div>
+            <div style="border-left: 1px solid var(--border); height: 20px;"></div>
+            <div style="display:flex; gap:6px; align-items:center;">
+                <button id="sort-latest" class="btn active" onclick="setSort('latest')">🕒 최신순</button>
+                <button id="sort-lowview" class="btn" onclick="setSort('lowview')">🕒 최신순(조회수 저)</button>
+                <button id="sort-popular" class="btn" onclick="setSort('popular')">🔥 7일 인기순</button>
+            </div>
+            <div style="flex:1"></div>
+            <div style="display:flex; gap:6px;"><button id="layout-1" class="btn" onclick="setLayout(1)">1열</button><button id="layout-2" class="btn active" onclick="setLayout(2)">2열</button></div>
+        </div>
+    </header>
+    <div id="display" class="grid cols-2"></div>
+</div>
+
+<script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyx7mQ87XmVT51-Knp0cFwem6KMsPlCSN1um88maUDjGQjjCLuMHjuI2CyeySrmFZBy/exec";
+    const JP_IDS = ['UC0z23wTg1aIXRbcxvStS8RA', 'UC6NqhVmcz05shNUfx0DG99Q', 'UCduPeLDuuy8SG6Ne2f4EwTQ', 'UCepmZgJgGBqy7rCg5iNroig', 'UCmwWztuzvYthnjgcN5zKiJA', 'UCnZxKhbHN8dRVvKNKlc4hlg', 'UCqy0FPBolPO_v7Xp06U99eA', 'UCtSVOrkjI8YB363tf0ami5A'];
+    let allD = []; let curL = 'all'; let curS = 'latest';
+
+    // 💡 날짜 보정 로직 (118일 전 오류 방지)
+    function calculateTime(dateStr) {
+        if (!dateStr) return "정보 없음";
+        const now = new Date();
+        const past = new Date(dateStr);
+        if (isNaN(past.getTime())) return "날짜 오류";
+        let diffSec = Math.floor((now.getTime() - past.getTime()) / 1000);
+        
+        // 🚨 1시간 미만, 30일 초과, 혹은 미래 날짜인 경우 대기 중 처리
+        if (diffSec < 3600 || diffSec > 2592000 || diffSec < 0) return '<span class="wait-text">시간 표기 대기 중</span>';
+        
+        const units = [{ label: '일', sec: 86400 }, { label: '시간', sec: 3600 }, { label: '분', sec: 60 }];
+        for (const unit of units) {
+            const v = Math.floor(diffSec / unit.sec);
+            if (v >= 1) return `<span class="active-time">${v}${unit.label} 전</span>`;
+        }
+        return '<span class="wait-text">시간 표기 대기 중</span>';
+    }
+
+    async function load() {
+        try {
+            const res = await fetch(WEB_APP_URL);
+            const data = await res.json();
+            allD = data.map((row, i) => {
+                const parts = (row[2] || "").split('@@@');
+                const parse = (str) => (str || "").split('||').map(v => {
+                    const p = v.split('|');
+                    return { id: p[0], title: p[1], views: parseInt(p[2]||0), time: p[3] };
+                }).filter(v => v.id);
+                return { name: row[1], isJp: JP_IDS.includes(row[0]) || i >= 25, raw_latest: parse(parts[0]), raw_popular: parse(parts[1]) };
+            }).sort((a,b) => a.isJp - b.isJp);
+            render();
+        } catch (e) { document.getElementById('display').innerHTML = "데이터 로딩 실패..."; }
+    }
+
+    function render() {
+        const display = document.getElementById('display');
+        display.innerHTML = '';
+        let sortedChannels = [...allD];
+        if (curS === 'lowview') sortedChannels.sort((a, b) => (a.raw_latest[0]?.views || Infinity) - (b.raw_latest[0]?.views || Infinity));
+        
+        sortedChannels.forEach((ch, idx) => {
+            let list = curS === 'popular' ? [...ch.raw_popular].filter(v => (new Date() - new Date(v.time)) <= 604800000).sort((a,b) => b.views - a.views) : [...ch.raw_latest];
+            const vHTML = list.map((v, i) => `
+                <a href="https://youtube.com/watch?v=${v.id}" target="_blank" class="v-item ${i>=3?'extra':''}" data-v="${v.views}">
+                    <div class="v-idx">${i + 1}</div>
+                    <img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg">
+                    <div class="v-info"><div class="v-title">${v.title}</div><div><span class="view-count">${v.views.toLocaleString()}회</span><span class="time-tag">🕒 ${calculateTime(v.time)}</span></div></div>
+                </a>`).join('');
+            if(vHTML || list.length === 0) {
+                display.innerHTML += `
+                    <div class="card" data-lang="${ch.isJp?'jp':'ko'}">
+                        <div class="ch-header"><span class="badge" style="background:${ch.isJp?'var(--orange)':'var(--blue)'}">${ch.isJp?'JP':'KO'}</span><span class="ch-name"><span class="ch-num">${idx + 1}.</span>${ch.name}</span></div>
+                        <button class="btn-graph-toggle" onclick="toggleGraph(${idx})">📈 일일 조회수 증가량 분석</button>
+                        <div id="graph-container-${idx}" class="graph-area"><canvas id="chart-${idx}"></canvas></div>
+                        <div id="l-${idx}" class="v-list">${vHTML || '<div style="text-align:center; padding:20px; color:var(--text-dim);">최신 영상 없음</div>'}</div>
+                        ${list.length > 3 ? `<button class="more-btn" onclick="tg(${idx}, this)">더보기 ▼</button>` : ''}
+                    </div>`;
+            }
+        });
+        applyF();
+    }
+
+    window.toggleGraph = (idx) => {
+        const container = document.getElementById(`graph-container-${idx}`);
+        if (container.style.display === 'block') { container.style.display = 'none'; return; }
+        container.style.display = 'block';
+        const ctx = document.getElementById(`chart-${idx}`).getContext('2d');
+        const dummyHistory = [1000, 2500, 3200, 5000, 12000, 15000, 28000]; const increaseData = [];
+        for(let i=1; i<dummyHistory.length; i++) increaseData.push(dummyHistory[i] - dummyHistory[i-1]);
+        new Chart(ctx, { type: 'bar', data: { labels: ['6일전', '5일전', '4일전', '3일전', '2일전', '오늘'], datasets: [{ label: '증가량', data: increaseData, backgroundColor: 'rgba(239, 68, 68, 0.6)', borderColor: '#ef4444', borderWidth: 1 }] }, options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#334155' }, ticks: { color: '#94a3b8' } }, x: { ticks: { color: '#94a3b8' } } } } });
+    };
+
+    window.setLayout = (num) => { document.getElementById('display').className = `grid cols-${num}`; document.getElementById('layout-1').classList.toggle('active', num===1); document.getElementById('layout-2').classList.toggle('active', num===2); };
+    window.tg = (idx, btn) => { const list = document.getElementById(`l-${idx}`); const extras = list.querySelectorAll('.extra'); const isH = extras[0].style.display !== (document.getElementById('display').classList.contains('cols-1') ? 'grid' : 'flex'); extras.forEach(e => e.style.display = isH ? (document.getElementById('display').classList.contains('cols-1') ? 'grid' : 'flex') : 'none'); btn.innerText = isH ? '접기 ▲' : '더보기 ▼'; };
+    window.setL = (l) => { curL = l; document.querySelectorAll('.header-bottom .btn').forEach(b => { if(b.id.includes('btn-')) b.classList.toggle('active', b.id === 'btn-'+l); }); applyF(); };
+    window.setSort = (s) => { curS = s; document.querySelectorAll('.header-bottom .btn').forEach(b => { if(b.id.includes('sort-')) b.classList.toggle('active', b.id === 'sort-'+s); }); render(); };
+    window.applyF = () => {
+        const limit = parseInt(document.getElementById('viewLimit').value);
+        document.querySelectorAll('.card').forEach(c => {
+            const langMatch = curL === 'all' || c.dataset.lang === curL;
+            const items = c.querySelectorAll('.v-item'); let hasVisibleVideo = false;
+            items.forEach(item => { const vMatch = isNaN(limit) ? true : parseInt(item.dataset.v) <= limit; if (vMatch) { item.classList.remove('v-hidden'); hasVisibleVideo = true; } else item.classList.add('v-hidden'); });
+            c.classList.toggle('hidden', !(langMatch && hasVisibleVideo));
+        });
+    };
+    load();
+</script>
+</body>
+</html>
